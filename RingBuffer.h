@@ -1,137 +1,134 @@
 #include <array>
+#include <cassert>
+#include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 
 namespace DataStructs {
 
-using IndexType = std::size_t;
+using Index = std::size_t;
+enum class WritePolicy {Reject, Overwrite};
 
 /**
- * @brief A fixed-size ring buffer (circular buffer) implementation.
- *
- * This buffer provides thread-safe operations for reading and writing in a circular manner.
- *
+ * @brief A mutex based implementation of a fixed-size ring buffer (circular buffer) to be used in MPMC applications.
  * @tparam T The type of the elements stored in the buffer.
  * @tparam Capacity The maximum number of elements the buffer can hold.
  */
 template <class T, std::size_t Capacity>
 class RingBuffer {
-  static_assert(Capacity > 0, "Capacity must be greater than 0.");
+
+  static_assert(std::is_nothrow_move_constructible_v<T>);
+  static_assert(std::is_nothrow_copy_constructible_v<T>);
+  static_assert(Capacity > 0);
+  static_assert(Capacity % 2 == 0);
 
   public:
     /**
      * @brief Constructs an empty ring buffer.
-     *
-     * The buffer is initialized to an empty state with `m_readIdx` and `m_writeIdx` set to 0, and `m_elementCount` set to 0.
+     * @post Memory space is allocated for Capacity number of elements but no objects are constructed.
+     *       Thus, the buffer is considered semantically empty.
+     *       `m_readIdx`, `m_writeIdx`, and `m_elementCount` are set to 0.
      */
     RingBuffer() = default;
 
+    // TODO: Do I need a destructor?
+
   public:
     /**
-     * @brief Clears the buffer.
-     *
-     * Resets the buffer to an empty state. The element count is set to 0, and all elements are overwritten with
-     * the default value of type `T` (using `T{}`).
-     *
-     * @note This operation is thread-safe.
+     * @brief Clears the buffer and resets it to an empty state.
+     * @post Any existing objects in the buffer are destroyed.
+     *       m_elementCount is 0, and the m_writeIdx and m_readIdx indeces are set to 0 as well.
+     *       The allocated memory space of the buffer is preserved.
+     * @note Thread safe operation.
      */
     void clear() noexcept;
 
     /**
-     * @brief Reads an element from the buffer.
-     *
-     * Reads the next element from the buffer, if available. If the buffer is empty, returns `std::nullopt`.
-     *
+     * @brief Reads an element from the buffer in FIFO order.
      * @return A `std::optional<T>` containing the data read from the buffer, or `std::nullopt` if the buffer is empty.
-     *
-     * @note This operation leaves the read element in a moved from state.
-     * @note This operation is thread-safe.
+     * @post This operation leaves the read element in a moved from state.
+     * @note Thread safe operation.
      */
     [[nodiscard]] std::optional<T> read();
 
     /**
-     * @brief Attempts to write data to the buffer.
-     *
-     * Tries to write the provided data to the buffer. If the buffer is full, the operation will return `false`
-     * without modifying the buffer.
-     *
-     * @param data The data to write to the buffer.
-     *
-     * @return `true` if the data was successfully written, `false` if the buffer was full.
-     *
-     * @note This operation is thread-safe.
+     * @brief Reads an element from the buffer in FIFO order, if there is one available.
+     *        Otherwise, it blocks the calling thread until there is an element available, or the buffer is stopped.
+     * @return A `std::optional<T>` containing the data read from the buffer, or `std::nullopt` if the buffer was empty or it was stopped.
+     * @post This operation leaves the read element in a moved from state.
+     * @note Thread safe operation.
      */
-    template<class U>
-    [[nodiscard]] bool try_write(U&& data);
+    [[nodiscard]] std::optional<T> blocking_read();
 
     /**
-     * @brief Attempts to write data to the buffer, overwriting if full.
-     *
-     * If the buffer is full, this method will overwrite the oldest element in the buffer with the new data. 
-     * If the buffer is not full, the data will simply be added to the buffer.
-     *
+     * @brief Stops the buffer.
+     * @post The m_stop flag is set to true, all threads blocking on read are signaled to wake up, and no new writes are accepted.
+     * @note Thread safe operation.
+     */
+    void stop() noexcept;
+
+    /**
+     * @brief Attempts to write data to the buffer.
      * @param data The data to write to the buffer.
-     *
-     * @note This operation is thread-safe.
+     * @param policy The policy that defines what happens when we write in a full buffer.
+     *        "Reject" returns false, "Overwrite" overwrites the oldest element in the buffer and advances
+     *        both m_readIdx and m_writeIdx indeces.
+     * @return `true` if the data was successfully written, `false` otherwise.
+     * @note Thread safe operation.
      */
     template<class U>
-    void try_write_with_overwrite(U&& data);
+    [[maybe_unused]] bool try_write(U&& data, WritePolicy policy);
 
   private:
     /**
-     * @brief Advances an index in a circular manner.
-     *
-     * This method increments the given index and wraps it around to 0 if it reaches the buffer's capacity.
-     *
+     * @brief Advances an index in a circular manner. It increments the given index and wraps
+     *        it around to 0 if it reaches the buffer's capacity.
      * @param index The index to advance.
      */
-    void advance_index(IndexType& index);
+    void advance_index(Index& index);
 
     /**
      * @brief Checks if the buffer is empty.
-     *
-     * Determines if the buffer contains no elements.
-     *
      * @return `true` if the buffer is empty, `false` otherwise.
      */
     bool is_empty() const;
 
     /**
      * @brief Checks if the buffer is full.
-     *
-     * Determines if the buffer has reached its capacity and cannot hold more elements.
-     *
      * @return `true` if the buffer is full, `false` otherwise.
      */
     bool is_full()  const;
 
     /**
      * @brief Overwrites the oldest element in the buffer with new data.
-     *
-     * This method is called when the buffer is full, and data is written in place of the oldest element in the buffer.
-     *
+     *        Called when the buffer is full, and data is written in place of the oldest element in the buffer.
      * @param data The data to overwrite the oldest element with.
+     * @pre The mutex protecting the queue must be locked.
+     * @post Both m_readIdx and m_writeIdx are incremented. FIFO order is preserved.
      */
     template<class U>
     void overwrite(U&& data);
 
     /**
-     * @brief Writes new data into the buffer.
-     *
-     * This method is called when the buffer is not full, and the data is written to the next available spot.
-     * The write index is then advanced, and the element count is incremented.
-     *
+     * @brief Writes new data into the buffer. Called when the buffer is not full,
+     *        and the data is written to the next available memory slot.
      * @param data The data to write to the buffer.
+     * @pre The mutex protecting the queue must be locked.
+     * @post The input data is move or copy constructed into the queue, the element count is increased by one,
+     *       the write index is advanced by one, and the condition variable is notified.
      */
     template<class U>
     void write(U&& data);
 
   private:
-    IndexType m_readIdx {};
-    IndexType m_writeIdx {};
+    alignas(T) std::byte m_storage[Capacity * sizeof(T)];
+    Index m_readIdx {};
+    Index m_writeIdx {};
     size_t m_elementCount {};
-    std::array<T, Capacity> m_buffer {};
+    std::condition_variable m_cv;
     std::mutex m_mtx;
+    bool m_stop {false};
 };
 
 /*************** Public Methods ***************/
@@ -139,49 +136,76 @@ class RingBuffer {
 template <class T, size_t Capacity>
 void RingBuffer<T, Capacity>::clear() noexcept {
   std::lock_guard<std::mutex> lock(m_mtx);
-  m_elementCount = 0;
+  while (m_elementCount !=0) {
+    T* memSlot = reinterpret_cast<T*>(m_storage + m_readIdx * sizeof(T));
+    std::destroy_at(memSlot);
+    m_elementCount --;
+    m_readIdx ++;
+  }
+  assert(m_elementCount == 0);
   m_readIdx = m_writeIdx = 0;
-  m_buffer.fill(T{});
 }
 
 template <class T, size_t Capacity>
 std::optional<T> RingBuffer<T, Capacity>::read() {
   std::lock_guard<std::mutex> lock(m_mtx);
-  if (is_empty()) { return std::nullopt; }
-  auto data = std::move(m_buffer[m_readIdx]);
+  if (is_empty()) {return std::nullopt;}
+  T* memSlot = reinterpret_cast<T*>(m_storage + m_readIdx * sizeof(T));
+  std::optional<T> data = std::move(*memSlot);
+  std::destroy_at(memSlot);
   m_elementCount--;
   advance_index(m_readIdx);
-  return std::optional<T>{data};
+  return data;
 }
 
-template<class T, std::size_t Capacity>
+template <class T, size_t Capacity>
+std::optional<T> RingBuffer<T, Capacity>::blocking_read() {
+  std::unique_lock lock(m_mtx);
+  m_cv.wait(lock, [this] {return (!is_empty() || m_stop);});
+  if (m_stop && is_empty()) {return std::nullopt;}
+  T* memSlot = reinterpret_cast<T*>(m_storage + m_readIdx * sizeof(T));
+  std::optional<T> data = std::move(*memSlot);
+  std::destroy_at(memSlot);
+  m_elementCount--;
+  advance_index(m_readIdx);
+  return data;
+}
+
+template <class T, size_t Capacity>
+void RingBuffer<T, Capacity>::stop() noexcept {
+  {
+    std::lock_guard lock(m_mtx);
+    m_stop = true;
+  }
+  m_cv.notify_all();
+}
+
+template <class T, size_t Capacity>
 template<class U>
-bool RingBuffer<T, Capacity>::try_write(U&& data) {
+bool RingBuffer<T, Capacity>::try_write(U&& data, WritePolicy policy) {
   std::lock_guard<std::mutex> lock(m_mtx);
+
+  if (m_stop) {
+    return false;
+  }
+
   if (!is_full()) {
     write(std::forward<U>(data));
     return true;
   }
-  return false;
-}
 
-template<class T, std::size_t Capacity>
-template<class U>
-void RingBuffer<T, Capacity>::try_write_with_overwrite(U&& data) {
-  std::lock_guard<std::mutex> lock(m_mtx);
-  if (!is_full()) {
-    write(std::forward<U>(data));
-    return;
+  // The buffer is full
+  if (policy == WritePolicy::Overwrite) {
+    overwrite(std::forward<U>(data));
   }
-
-  // Buffer is full:
-  overwrite(std::forward<U>(data));
+  //else
+  return false;
 }
 
 /*************** Private Methods ***************/
 
 template <class T, size_t Capacity>
-void RingBuffer<T, Capacity>::advance_index(IndexType& index) {
+void RingBuffer<T, Capacity>::advance_index(Index& index) {
   index = (index + 1) % Capacity;
 }
 
@@ -189,22 +213,27 @@ template<class T, std::size_t Capacity>
 bool RingBuffer<T, Capacity>::is_full() const { return m_elementCount == Capacity; }
 
 template<class T, size_t Capacity>
-bool RingBuffer<T, Capacity>::is_empty() const { return m_elementCount == 0; }
+bool RingBuffer<T, Capacity>::is_empty() const {
+  return m_elementCount == 0; }
 
 template<class T, std::size_t Capacity>
 template<class U>
 void RingBuffer<T, Capacity>::overwrite(U&& data) {
-  m_buffer[m_writeIdx] = std::forward<U>(data);
+  T* memSlot = reinterpret_cast<T*>(m_storage + m_writeIdx * sizeof(T));
+  *memSlot = std::forward<U>(data);
   advance_index(m_readIdx);
   advance_index(m_writeIdx);
+  m_cv.notify_all();
 }
 
 template<class T, std::size_t Capacity>
 template<class U>
 void RingBuffer<T, Capacity>::write(U&& data) {
-  m_buffer[m_writeIdx] = std::forward<U>(data);
+  T* memSlot = reinterpret_cast<T*>(m_storage + m_writeIdx * sizeof(T));
+  std::construct_at(memSlot, std::forward<U>(data));
   m_elementCount++;
   advance_index(m_writeIdx);
+  m_cv.notify_all();
 }
 
 } // namespace DataStructs
