@@ -92,13 +92,13 @@ class RingBuffer {
      * @brief Checks if the buffer is empty.
      * @return `true` if the buffer is empty, `false` otherwise.
      */
-    bool is_empty() const;
+    [[nodiscard]] bool is_empty() const;
 
     /**
      * @brief Checks if the buffer is full.
      * @return `true` if the buffer is full, `false` otherwise.
      */
-    bool is_full()  const;
+    [[nodiscard]] bool is_full()  const;
 
     /**
      * @brief Overwrites the oldest element in the buffer with new data.
