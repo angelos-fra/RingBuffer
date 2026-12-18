@@ -248,8 +248,6 @@ void RingBuffer<T, Capacity>::overwrite(U&& data) {
 
   advance_index(m_readIdx);
   advance_index(m_writeIdx);
-
-  m_cv.notify_one();
 }
 
 template<class T, std::size_t Capacity>
