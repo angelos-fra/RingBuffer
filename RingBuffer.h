@@ -32,7 +32,12 @@ class RingBuffer {
      */
     RingBuffer() = default;
 
-    // TODO: Do I need a destructor?
+    /**
+     * @brief Destructs all remaining elements in the buffer.
+     * @post All existing elements are destructed. Memory space deallocated.
+     * @note The calling thread must ensure that the buffer is not in use by any other threads.
+     */
+    ~RingBuffer();
 
   public:
     /**
@@ -132,6 +137,11 @@ class RingBuffer {
 };
 
 /*************** Public Methods ***************/
+
+template <class T, size_t Capacity>
+RingBuffer<T, Capacity>::~RingBuffer() {
+  clear();
+}
 
 template <class T, size_t Capacity>
 void RingBuffer<T, Capacity>::clear() noexcept {
