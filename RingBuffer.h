@@ -1,9 +1,11 @@
-#include <array>
 #include <cassert>
+#include <cstddef>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace DataStructs {
 
