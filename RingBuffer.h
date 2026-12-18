@@ -140,7 +140,7 @@ void RingBuffer<T, Capacity>::clear() noexcept {
     T* memSlot = reinterpret_cast<T*>(m_storage + m_readIdx * sizeof(T));
     std::destroy_at(memSlot);
     m_elementCount --;
-    m_readIdx ++;
+    advance_index(m_readIdx);
   }
   assert(m_elementCount == 0);
   m_readIdx = m_writeIdx = 0;
