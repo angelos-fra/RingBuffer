@@ -17,8 +17,8 @@ enum class WritePolicy {Reject, Overwrite};
 
 /**
  * @brief A mutex based implementation of a fixed-size ring buffer (circular buffer) to be used in MPMC applications.
- * @tparam T The type of the elements stored in the buffer.
- * @tparam Capacity The maximum number of elements the buffer can hold.
+ * @tparam T The type of elements stored in the buffer.
+ * @tparam Capacity The maximum number of elements that the buffer can hold.
  */
 template <class T, std::size_t Capacity>
 class RingBuffer {
@@ -30,38 +30,39 @@ class RingBuffer {
 
   public:
     /**
-     * @brief Constructs an empty ring buffer.
-     * @post Memory space is allocated for Capacity number of elements but no objects are constructed.
-     *       Thus, the buffer is considered semantically empty.
-     *       `m_readIdx`, `m_writeIdx`, and `m_elementCount` are set to 0.
+     * @brief Constructs a semantically empty ring buffer.
+     * @post Memory space is allocated for `Capacity` number of elements but no objects are constructed.
+     * @post `m_readIdx` = `m_writeIdx` = `m_elementCount` = 0.
      */
     RingBuffer() = default;
 
     /**
-     * @brief Destructs all remaining elements in the buffer.
-     * @post All existing elements are destructed. Memory space deallocated.
+     * @brief The RingBuffer's destructor.
+     * @pre `stop()` must have been called.
+     * @post All existing elements are destructed.
+     * @post The memory space of the byte buffer is deallocated.
      * @note The calling thread must ensure that the buffer is not in use by any other threads.
      */
     ~RingBuffer();
 
-    RingBuffer(const RingBuffer&) = delete;
+    RingBuffer(const RingBuffer&)            = delete;
     RingBuffer& operator=(const RingBuffer&) = delete;
-    RingBuffer(RingBuffer&&) = delete;
-    RingBuffer& operator=(RingBuffer&&) = delete;
+    RingBuffer(RingBuffer&&)                 = delete;
+    RingBuffer& operator=(RingBuffer&&)      = delete;
 
   public:
     /**
      * @brief Clears the buffer and resets it to an empty state.
      * @post Any existing objects in the buffer are destroyed.
-     *       m_elementCount is 0, and the m_writeIdx and m_readIdx indeces are set to 0 as well.
-     *       The allocated memory space of the buffer is preserved.
+     * @post `m_elementCount` = `m_writeIdx` = `m_readIdx` = 0.
+     * @post The allocated memory space of the buffer is preserved.
      * @note Thread safe operation.
-     * @note Does not notify any threads waiting on blocking read.
+     * @note Does not notify any threads waiting on `blocking_read`.
      */
     void clear();
 
     /**
-     * @brief Reads an element from the buffer in FIFO order.
+     * @brief Reads the oldest element of the buffer.
      * @return A `std::optional<T>` containing the data read from the buffer, or `std::nullopt` if the buffer is empty.
      * @post This operation leaves the read element in a moved from state.
      * @note Thread safe operation.
@@ -69,22 +70,27 @@ class RingBuffer {
     [[nodiscard]] std::optional<T> read();
 
     /**
-     * @brief Reads an element from the buffer in FIFO order, if there is one available.
+     * @brief Reads the oldest element from the buffer, if there is one available.
      *        Otherwise, it blocks the calling thread until there is an element available, or the buffer is stopped.
-     * @return A `std::optional<T>` containing the data read from the buffer, or `std::nullopt` if the buffer was empty or it was stopped.
+     * @return A `std::optional<T>` containing the data read from the buffer, or `std::nullopt` if the buffer was either empty or stopped.
      * @post This operation leaves the read element in a moved from state.
      * @note Thread safe operation.
      */
     [[nodiscard]] std::optional<T> blocking_read();
 
+    /**
+     * @brief Convenience function to query the maximum number of elements that the buffer can hold.
+     */
     [[nodiscard]] constexpr std::size_t capacity() const noexcept {
       return Capacity;
     }
 
     /**
      * @brief Stops the buffer.
-     * @post The m_stop flag is set to true, all threads blocking on read are signaled to wake up, and no new writes are accepted.
-     * @note If the buffer has elements, those are first drained.
+     * @post The `m_stop` flag is set to true.
+     * @post All threads waiting on `blocking_read` are signaled to wake up.
+     * @post No new writes are accepted.
+     * @note If the buffer has remaining elements, those are drained.
      * @note Thread safe operation.
      */
     void stop();
@@ -93,8 +99,8 @@ class RingBuffer {
      * @brief Attempts to write data to the buffer.
      * @param data The data to write to the buffer.
      * @param policy The policy that defines what happens when we write in a full buffer.
-     *        "Reject" returns false, "Overwrite" overwrites the oldest element in the buffer and advances
-     *        both m_readIdx and m_writeIdx indeces.
+     *        `Reject` returns `false`, whereas `Overwrite` overwrites the oldest element
+     *        in the buffer and advances both `m_readIdx` and `m_writeIdx` indeces.
      * @return `true` if the data was successfully written, `false` otherwise.
      * @note Thread safe operation.
      */
@@ -103,8 +109,8 @@ class RingBuffer {
 
   private:
     /**
-     * @brief Advances an index in a circular manner. It increments the given index and wraps
-     *        it around to 0 if it reaches the buffer's capacity.
+     * @brief Advances an index in a circular manner.
+     * @note Wraps around to 0 if it reaches the buffer's capacity.
      * @param index The index to advance.
      */
     void advance_index(Index& index);
@@ -123,21 +129,24 @@ class RingBuffer {
 
     /**
      * @brief Overwrites the oldest element in the buffer with new data.
-     *        Called when the buffer is full, and data is written in place of the oldest element in the buffer.
      * @param data The data to overwrite the oldest element with.
-     * @pre The mutex protecting the queue must be locked.
-     * @post Both m_readIdx and m_writeIdx are incremented. FIFO order is preserved.
+     * @pre The mutex protecting the queue is locked.
+     * @pre The buffer is full.
+     * @pre The write policy is set to `overwrite`.
+     * @post Both `m_readIdx` and `m_writeIdx` are incremented.
+     * @post The buffer's FIFO order is preserved.
      */
     template<class U>
     void overwrite(U&& data);
 
     /**
-     * @brief Writes new data into the buffer. Called when the buffer is not full,
-     *        and the data is written to the next available memory slot.
+     * @brief Writes new data into the next available memory slot.
      * @param data The data to write to the buffer.
      * @pre The mutex protecting the queue must be locked.
-     * @post The input data is move or copy constructed into the queue, the element count is increased by one,
-     *       the write index is advanced by one, and the condition variable is notified.
+     * @pre Buffer is not full.
+     * @post The input data is move constructed into the queue.
+     * @post `m_ElementCount` and `m_writeIdx` are incremented by one.
+     * @post A thread waiting on `blocking_read` is notified.
      */
     template<class U>
     void write(U&& data);
