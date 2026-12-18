@@ -1,3 +1,6 @@
+#ifndef RING_BUFFER_H
+#define RING_BUFFER_H
+
 #include <cassert>
 #include <cstddef>
 #include <condition_variable>
@@ -261,3 +264,5 @@ void RingBuffer<T, Capacity>::write(U&& data) {
 }
 
 } // namespace DataStructs
+
+#endif // RING_BUFFER_H
