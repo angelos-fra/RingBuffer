@@ -20,9 +20,10 @@ enum class WritePolicy {Reject, Overwrite};
 template <class T, std::size_t Capacity>
 class RingBuffer {
 
+  static_assert(std::is_nothrow_destructible_v<T>);
   static_assert(std::is_nothrow_move_constructible_v<T>);
   static_assert(Capacity > 0);
-  static_assert(Capacity % 2 == 0);
+  static_assert((Capacity & (Capacity - 1)) == 0, "Capacity must be a power of two");
 
   public:
     /**
@@ -40,6 +41,11 @@ class RingBuffer {
      */
     ~RingBuffer();
 
+    RingBuffer(const RingBuffer&) = delete;
+    RingBuffer& operator=(const RingBuffer&) = delete;
+    RingBuffer(RingBuffer&&) = delete;
+    RingBuffer& operator=(RingBuffer&&) = delete;
+
   public:
     /**
      * @brief Clears the buffer and resets it to an empty state.
@@ -49,7 +55,7 @@ class RingBuffer {
      * @note Thread safe operation.
      * @note Does not notify any threads waiting on blocking read.
      */
-    void clear() noexcept;
+    void clear();
 
     /**
      * @brief Reads an element from the buffer in FIFO order.
@@ -78,7 +84,7 @@ class RingBuffer {
      * @note If the buffer has elements, those are first drained.
      * @note Thread safe operation.
      */
-    void stop() noexcept;
+    void stop();
 
     /**
      * @brief Attempts to write data to the buffer.
@@ -151,7 +157,7 @@ RingBuffer<T, Capacity>::~RingBuffer() {
 }
 
 template <class T, std::size_t Capacity>
-void RingBuffer<T, Capacity>::clear() noexcept {
+void RingBuffer<T, Capacity>::clear() {
   std::lock_guard<std::mutex> lock(m_mtx);
   while (m_elementCount !=0) {
     T* memSlot = reinterpret_cast<T*>(m_storage + m_readIdx * sizeof(T));
@@ -189,7 +195,7 @@ std::optional<T> RingBuffer<T, Capacity>::blocking_read() {
 }
 
 template <class T, std::size_t Capacity>
-void RingBuffer<T, Capacity>::stop() noexcept {
+void RingBuffer<T, Capacity>::stop() {
   {
     std::lock_guard lock(m_mtx);
     m_stop = true;
@@ -230,12 +236,15 @@ void RingBuffer<T, Capacity>::advance_index(Index& index) {
 template<class T, std::size_t Capacity>
 template<class U>
 void RingBuffer<T, Capacity>::overwrite(U&& data) {
+
+  T incomingData(std::forward<U>(data));
+
   T* memSlot = reinterpret_cast<T*>(
     m_storage + m_writeIdx * sizeof(T)
   );
 
   std::destroy_at(memSlot);
-  std::construct_at(memSlot, std::forward<U>(data));
+  std::construct_at(memSlot, std::move(incomingData));
 
   advance_index(m_readIdx);
   advance_index(m_writeIdx);
