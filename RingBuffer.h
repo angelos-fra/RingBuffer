@@ -197,6 +197,7 @@ bool RingBuffer<T, Capacity>::try_write(U&& data, WritePolicy policy) {
   // The buffer is full
   if (policy == WritePolicy::Overwrite) {
     overwrite(std::forward<U>(data));
+    return true;
   }
   //else
   return false;
