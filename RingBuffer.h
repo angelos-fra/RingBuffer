@@ -137,7 +137,7 @@ class RingBuffer {
     alignas(T) std::byte m_storage[Capacity * sizeof(T)];
     Index m_readIdx {};
     Index m_writeIdx {};
-    size_t m_elementCount {};
+    std::size_t m_elementCount {};
     std::condition_variable m_cv;
     std::mutex m_mtx;
     bool m_stop {false};
@@ -145,12 +145,12 @@ class RingBuffer {
 
 /*************** Public Methods ***************/
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 RingBuffer<T, Capacity>::~RingBuffer() {
   clear();
 }
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 void RingBuffer<T, Capacity>::clear() noexcept {
   std::lock_guard<std::mutex> lock(m_mtx);
   while (m_elementCount !=0) {
@@ -163,7 +163,7 @@ void RingBuffer<T, Capacity>::clear() noexcept {
   m_readIdx = m_writeIdx = 0;
 }
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 std::optional<T> RingBuffer<T, Capacity>::read() {
   std::lock_guard<std::mutex> lock(m_mtx);
   if (is_empty()) {return std::nullopt;}
@@ -175,7 +175,7 @@ std::optional<T> RingBuffer<T, Capacity>::read() {
   return data;
 }
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 std::optional<T> RingBuffer<T, Capacity>::blocking_read() {
   std::unique_lock lock(m_mtx);
   m_cv.wait(lock, [this] {return (!is_empty() || m_stop);});
@@ -188,7 +188,7 @@ std::optional<T> RingBuffer<T, Capacity>::blocking_read() {
   return data;
 }
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 void RingBuffer<T, Capacity>::stop() noexcept {
   {
     std::lock_guard lock(m_mtx);
@@ -197,7 +197,7 @@ void RingBuffer<T, Capacity>::stop() noexcept {
   m_cv.notify_all();
 }
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 template<class U>
 bool RingBuffer<T, Capacity>::try_write(U&& data, WritePolicy policy) {
   std::lock_guard<std::mutex> lock(m_mtx);
@@ -222,7 +222,7 @@ bool RingBuffer<T, Capacity>::try_write(U&& data, WritePolicy policy) {
 
 /*************** Private Methods ***************/
 
-template <class T, size_t Capacity>
+template <class T, std::size_t Capacity>
 void RingBuffer<T, Capacity>::advance_index(Index& index) {
   index = (index + 1) % Capacity;
 }
