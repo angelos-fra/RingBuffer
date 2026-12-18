@@ -260,7 +260,7 @@ void RingBuffer<T, Capacity>::write(U&& data) {
   std::construct_at(memSlot, std::forward<U>(data));
   m_elementCount++;
   advance_index(m_writeIdx);
-  m_cv.notify_all();
+  m_cv.notify_one();
 }
 
 } // namespace DataStructs
