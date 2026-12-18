@@ -47,6 +47,7 @@ class RingBuffer {
      *       m_elementCount is 0, and the m_writeIdx and m_readIdx indeces are set to 0 as well.
      *       The allocated memory space of the buffer is preserved.
      * @note Thread safe operation.
+     * @note Does not notify any threads waiting on blocking read.
      */
     void clear() noexcept;
 
@@ -67,9 +68,14 @@ class RingBuffer {
      */
     [[nodiscard]] std::optional<T> blocking_read();
 
+    [[nodiscard]] constexpr std::size_t capacity() const noexcept {
+      return Capacity;
+    }
+
     /**
      * @brief Stops the buffer.
      * @post The m_stop flag is set to true, all threads blocking on read are signaled to wake up, and no new writes are accepted.
+     * @note If the buffer has elements, those are first drained.
      * @note Thread safe operation.
      */
     void stop() noexcept;
@@ -84,7 +90,7 @@ class RingBuffer {
      * @note Thread safe operation.
      */
     template<class U>
-    [[maybe_unused]] bool try_write(U&& data, WritePolicy policy);
+    [[maybe_unused]] bool try_write(U&& data, WritePolicy policy == WritePolicy::Reject);
 
   private:
     /**
@@ -98,13 +104,13 @@ class RingBuffer {
      * @brief Checks if the buffer is empty.
      * @return `true` if the buffer is empty, `false` otherwise.
      */
-    [[nodiscard]] bool is_empty() const;
+    [[nodiscard]] bool is_empty() const noexcept;
 
     /**
      * @brief Checks if the buffer is full.
      * @return `true` if the buffer is full, `false` otherwise.
      */
-    [[nodiscard]] bool is_full()  const;
+    [[nodiscard]] bool is_full()  const noexcept;
 
     /**
      * @brief Overwrites the oldest element in the buffer with new data.
