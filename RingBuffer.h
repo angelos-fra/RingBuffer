@@ -19,7 +19,6 @@ template <class T, std::size_t Capacity>
 class RingBuffer {
 
   static_assert(std::is_nothrow_move_constructible_v<T>);
-  static_assert(std::is_nothrow_copy_constructible_v<T>);
   static_assert(Capacity > 0);
   static_assert(Capacity % 2 == 0);
 
@@ -230,11 +229,17 @@ bool RingBuffer<T, Capacity>::is_empty() const {
 template<class T, std::size_t Capacity>
 template<class U>
 void RingBuffer<T, Capacity>::overwrite(U&& data) {
-  T* memSlot = reinterpret_cast<T*>(m_storage + m_writeIdx * sizeof(T));
-  *memSlot = std::forward<U>(data);
+  T* memSlot = reinterpret_cast<T*>(
+    m_storage + m_writeIdx * sizeof(T)
+  );
+
+  std::destroy_at(memSlot);
+  std::construct_at(memSlot, std::forward<U>(data));
+
   advance_index(m_readIdx);
   advance_index(m_writeIdx);
-  m_cv.notify_all();
+
+  m_cv.notify_one();
 }
 
 template<class T, std::size_t Capacity>
