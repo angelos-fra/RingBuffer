@@ -90,7 +90,7 @@ class RingBuffer {
      * @note Thread safe operation.
      */
     template<class U>
-    [[maybe_unused]] bool try_write(U&& data, WritePolicy policy == WritePolicy::Reject);
+    [[maybe_unused]] bool try_write(U&& data, WritePolicy policy = WritePolicy::Reject);
 
   private:
     /**
@@ -104,13 +104,13 @@ class RingBuffer {
      * @brief Checks if the buffer is empty.
      * @return `true` if the buffer is empty, `false` otherwise.
      */
-    [[nodiscard]] bool is_empty() const noexcept;
+    [[nodiscard]] bool is_empty() const noexcept {return m_elementCount == 0;};
 
     /**
      * @brief Checks if the buffer is full.
      * @return `true` if the buffer is full, `false` otherwise.
      */
-    [[nodiscard]] bool is_full()  const noexcept;
+    [[nodiscard]] bool is_full()  const noexcept {return m_elementCount == Capacity;};
 
     /**
      * @brief Overwrites the oldest element in the buffer with new data.
@@ -226,13 +226,6 @@ template <class T, size_t Capacity>
 void RingBuffer<T, Capacity>::advance_index(Index& index) {
   index = (index + 1) % Capacity;
 }
-
-template<class T, std::size_t Capacity>
-bool RingBuffer<T, Capacity>::is_full() const { return m_elementCount == Capacity; }
-
-template<class T, size_t Capacity>
-bool RingBuffer<T, Capacity>::is_empty() const {
-  return m_elementCount == 0; }
 
 template<class T, std::size_t Capacity>
 template<class U>
