@@ -11,7 +11,7 @@ add_executable(tests tests.cpp)
 
 target_include_directories(tests
   PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src
 )
 
 target_link_libraries(tests
