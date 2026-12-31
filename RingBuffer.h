@@ -161,7 +161,9 @@ class RingBuffer {
     bool m_stop {false};
 };
 
-/*************** Public Methods ***************/
+// ============================================================
+// PUBLIC METHODS
+// ============================================================
 
 template <class T, std::size_t Capacity>
 RingBuffer<T, Capacity>::~RingBuffer() {
@@ -238,7 +240,9 @@ bool RingBuffer<T, Capacity>::try_write(U&& data, WritePolicy policy) {
   return false;
 }
 
-/*************** Private Methods ***************/
+// ============================================================
+// PRIVATE METHODS
+// ============================================================
 
 template <class T, std::size_t Capacity>
 void RingBuffer<T, Capacity>::advance_index(Index& index) {
