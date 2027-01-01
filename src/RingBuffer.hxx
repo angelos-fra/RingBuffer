@@ -1,5 +1,5 @@
-#ifndef RING_BUFFER_H
-#define RING_BUFFER_H
+#ifndef RING_BUFFER_HXX
+#define RING_BUFFER_HXX
 
 #include <cassert>
 #include <cstddef>

@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "RingBuffer.h"
+#include "RingBuffer.hxx"
 
 #include <algorithm>
 #include <atomic>
